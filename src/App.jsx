@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import manifest from './image-manifest.json';
 import {
   MessageSquare,
   ArrowUpRight,
@@ -31,41 +32,99 @@ const PhoneIcon = ({ size = 28 }) => (
 // Base URL for public assets — works for both root and subdirectory deploys
 const BASE = import.meta.env.BASE_URL;
 
+// ---------------------------------------------------------------------------
+// Optimized photos. Originals live in /source-images (never deployed);
+// `npm run optimize:images` turns them into small AVIF + WebP files in several
+// sizes under public/assets/img and writes the manifests imported here.
+// The browser downloads only the smallest file that looks sharp on the visitor's screen.
+// ---------------------------------------------------------------------------
+const IMG_DIR = `${BASE}assets/img/`;
+const imgFile = (e, w, ext) => `${IMG_DIR}${e.n}-${e.h}-${w}.${ext}`;
+const imgSrcSet = (e, ext, limit) =>
+  e.w.slice(0, limit || e.w.length).map((w) => `${imgFile(e, w, ext)} ${w}w`).join(', ');
+
+// "sizes" tell the browser how big each photo is on screen BEFORE the CSS loads.
+// Keep these in sync with the layout in index.css (and with the preload in index.html).
+const SIZES_HERO = 'clamp(90px, 20vw, 320px)';
+const SIZES_HERO_THUMB = 'clamp(38px, 6.5vw, 95px)';
+const SIZES_CARD = '(min-width: 1600px) 480px, 32vw';
+const SIZES_FOUNDER = 'clamp(160px, 24vw, 320px)';
+const SIZES_LOGO_HEADER = 'clamp(19px, 3.8vw, 41px)';
+const SIZES_LOGO_FOOTER = 'clamp(60px, 12vw, 140px)';
+const SIZES_GALLERY = '(max-width: 768px) clamp(220px, 70vw, 320px), clamp(280px, 40vw, 500px)';
+
+function OptImage({ entry, sizes, alt, className, eager = false, priority, limit, onLoad, style, ...rest }) {
+  const widths = entry.w.slice(0, limit || entry.w.length);
+  const fallbackW = widths[Math.min(1, widths.length - 1)];
+  return (
+    <picture>
+      <source type="image/avif" srcSet={imgSrcSet(entry, 'avif', limit)} sizes={sizes} />
+      <source type="image/webp" srcSet={imgSrcSet(entry, 'webp', limit)} sizes={sizes} />
+      <img
+        src={imgFile(entry, fallbackW, 'webp')}
+        srcSet={imgSrcSet(entry, 'webp', limit)}
+        sizes={sizes}
+        width={entry.W}
+        height={entry.H}
+        alt={alt}
+        className={className}
+        loading={eager ? 'eager' : 'lazy'}
+        decoding="async"
+        fetchPriority={priority}
+        onLoad={onLoad}
+        // A tiny blurred preview (or the photo's average colour) shows instantly while the real photo downloads
+        style={{
+          backgroundColor: entry.c,
+          backgroundImage: entry.b ? `url(${entry.b})` : undefined,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          ...style,
+        }}
+        {...rest}
+      />
+    </picture>
+  );
+}
+
+// The gallery list is only downloaded when it is needed (it is a separate small file).
+let galleryPromise;
+const loadGallery = () => (galleryPromise ||= import('./gallery-manifest.json').then((m) => m.default || m));
+
 // Hero slideshow 5 photos data
 const HERO_SLIDES = [
   {
     id: '1',
     title: 'Architectural Grill Gates',
     subtitle: 'Custom Laser-Cut Perimeter & Security Gates',
-    image: `${BASE}assets/1st.jpg`,
+    img: manifest.hero[0],
     desc: 'Engineered with high-density steel and precision laser craftsmanship for modern luxury villas and residences.'
   },
   {
     id: '2',
     title: 'Structural Iron Roofing',
     subtitle: 'Heavy Duty Steel Trusses & Canopies',
-    image: `${BASE}assets/2nd.jpg`,
+    img: manifest.hero[1],
     desc: 'Weatherproof industrial and residential iron roofing systems constructed to withstand extreme weather conditions.'
   },
   {
     id: '3',
     title: 'Collapsible Safety Gates',
     subtitle: 'Precision Folding Security Barriers',
-    image: `${BASE}assets/3rd.jpg`,
+    img: manifest.hero[2],
     desc: 'Heavy-duty steel collapsible gates with smooth roller track mechanisms for commercial shops & home entrances.'
   },
   {
     id: '4',
     title: 'Aluminum Fabrication',
     subtitle: 'Modern Glass & Architectural Facades',
-    image: `${BASE}assets/4th.jpg`,
+    img: manifest.hero[3],
     desc: 'Sleek black anodized aluminum windows, doors, partitioning, and architectural curtain walls.'
   },
   {
     id: '5',
     title: 'Custom Metal Crafts',
     subtitle: 'Luxury Railings & Ironwork Sculptures',
-    image: `${BASE}assets/5th.jpg`,
+    img: manifest.hero[4],
     desc: 'Custom wrought iron staircases, decorative grilles, and hotel ironwork tailored to client blueprints.'
   }
 ];
@@ -78,7 +137,7 @@ const COLLECTION_ITEMS = [
     category: 'grill gates',
     displayCategory: 'sliding, swing, driveway',
     badgeLeft: '01.',
-    image: `${BASE}assets/GATE.jpg`,
+    img: manifest.cards['gate'],
     specs: {
       Material: 'Wrought Iron & Steel',
       Finish: 'Matte Powder Coating',
@@ -98,7 +157,7 @@ const COLLECTION_ITEMS = [
     category: 'iron roofing',
     displayCategory: 'security & decorative',
     badgeLeft: '02.',
-    image: `${BASE}assets/WINDOW.jpg`,
+    img: manifest.cards['window'],
     specs: {
       Material: 'Galvanized Structural Steel',
       Thickness: 'Gauge 14 - 16 Steel',
@@ -113,7 +172,7 @@ const COLLECTION_ITEMS = [
     category: 'grill gates',
     displayCategory: 'staircases, balconies, verandas',
     badgeLeft: '03.',
-    image: `${BASE}assets/HAND RAILLING.jpg`,
+    img: manifest.cards['hand-railling'],
     specs: {
       Material: 'Solid Square Bar Iron',
       'Hinge System': 'Heavy Duty Bearing Pivot',
@@ -128,7 +187,7 @@ const COLLECTION_ITEMS = [
     category: 'collapsible gates',
     displayCategory: 'amano sheets / steel roofing sheets',
     badgeLeft: '04.',
-    image: `${BASE}assets/ROOFING.jpg`,
+    img: manifest.cards['roofing'],
     specs: {
       Material: 'Stainless & High Carbon Steel',
       Track: 'Embedded Floor & Overhead Rail',
@@ -143,7 +202,7 @@ const COLLECTION_ITEMS = [
     category: 'aluminum fabrication',
     displayCategory: 'steel + polycarbonate',
     badgeLeft: '05.',
-    image: `${BASE}assets/CAR PORCHES.jpg`,
+    img: manifest.cards['car-porches'],
     specs: {
       Material: 'Anodized Aluminum Profile',
       Glass: '8mm Tempered Safety Glass',
@@ -162,14 +221,14 @@ const COLLECTION_ITEMS = [
     code: 'FREE SITE VISITS ',
     badgeLeft: 'NOW!',
     badgeRight: 'FREE',
-    image: `${BASE}assets/SITE VISIT.jpg`,
+    img: manifest.cards['site-visit'],
   },
   {
     id: 'free-2',
     code: 'FREE QUOTATIONS ',
     badgeLeft: 'NOW!',
     badgeRight: 'FREE',
-    image: `${BASE}assets/QUOTATIONS.jpg`,
+    img: manifest.cards['quotations'],
   },
   {
     id: '06',
@@ -177,7 +236,7 @@ const COLLECTION_ITEMS = [
     category: 'iron roofing',
     displayCategory: 'metal signs, name boards, logo designs, 3D letter',
     badgeLeft: '06.',
-    image: `${BASE}assets/LOGO & SIGNAGE.jpg`,
+    img: manifest.cards['logo-signage'],
     specs: {
       Material: 'Structural I-Beam & Box Bar',
       Span: 'Up to 30 Feet Unsupported',
@@ -192,7 +251,7 @@ const COLLECTION_ITEMS = [
     category: 'collapsible gates',
     displayCategory: 'furniture, trolleys, racks, Antique Ironwork',
     badgeLeft: '07.',
-    image: `${BASE}assets/OTHER DESIGNS.jpg`,
+    img: manifest.cards['other-designs'],
     specs: {
       Material: 'Solid Steel Lattice',
       Locking: 'Internal Deadbolt System',
@@ -203,24 +262,45 @@ const COLLECTION_ITEMS = [
   }
 ];
 
-function GalleryModal({ item, images, onClose }) {
-  const all = images.length ? images : [item.image];
+function GalleryModal({ item, onClose }) {
+  // Photos for this card. They come from a small separate file, fetched once (and usually
+  // already prefetched in the background). Until it arrives we show the card's own photo.
+  const [list, setList] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    loadGallery().then((g) => alive && setList(g[item.id] || []));
+    return () => { alive = false; };
+  }, [item.id]);
+
+  const entries = list && list.length ? list : [item.img];
   const [active, setActive] = useState(0);
-  const total = all.length;
+  const total = entries.length;
 
   const prev = () => setActive(i => (i - 1 + total) % total);
   const next = () => setActive(i => (i + 1) % total);
 
+  // Latest handlers for the keyboard listener (total changes once the list has loaded)
+  const keys = useRef({});
+  keys.current = { prev, next, onClose };
   useEffect(() => {
-    const k = e => { if (e.key === 'ArrowLeft') prev(); if (e.key === 'ArrowRight') next(); if (e.key === 'Escape') onClose(); };
+    const k = e => {
+      if (e.key === 'ArrowLeft') keys.current.prev();
+      if (e.key === 'ArrowRight') keys.current.next();
+      if (e.key === 'Escape') keys.current.onClose();
+    };
     window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
+    // Stop the page behind the popup from scrolling (smoother on phones)
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', k);
+      document.body.style.overflow = prevOverflow;
+    };
   }, []);
 
   const fanStyle = idx => {
     const offset = idx - active;
     const abs = Math.abs(offset);
-    if (abs > 2) return { display: 'none' };
     const rot = offset < 0 ? -[0, 12, 24][abs] : [0, 12, 24][abs];
     const trans = offset < 0 ? -[0, 160, 290][abs] : [0, 160, 290][abs];
     const scale = [1, 0.78, 0.6][abs];
@@ -238,16 +318,32 @@ function GalleryModal({ item, images, onClose }) {
           <span className="gallery-counter font-mono">{String(active + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}</span>
         </div>
         <div className="gallery-fan-stage">
-          {all.map((src, i) => (
-            <div key={i} className={`gallery-polaroid ${i === active ? 'gallery-polaroid--active' : ''}`} style={fanStyle(i)} onClick={() => i !== active && setActive(i)}>
-              <div className="gallery-polaroid-img-wrap"><img src={src} alt={`${item.code} ${i + 1}`} draggable={false} /></div>
-            </div>
-          ))}
+          {entries.map((entry, i) => {
+            const abs = Math.abs(i - active);
+            // Only the 5 photos you can actually see are in the page. Hidden ones are not downloaded.
+            if (abs > 2) return null;
+            return (
+              <div key={entry.n} className={`gallery-polaroid ${i === active ? 'gallery-polaroid--active' : ''}`} style={fanStyle(i)} onClick={() => i !== active && setActive(i)}>
+                <div className="gallery-polaroid-img-wrap">
+                  <OptImage
+                    entry={entry}
+                    sizes={SIZES_GALLERY}
+                    alt={`${item.code} ${i + 1}`}
+                    draggable={false}
+                    eager
+                    priority={abs === 0 ? 'high' : 'low'}
+                    // photos two steps away are only ever seen small and faded: send the smallest file
+                    limit={abs === 2 ? 1 : undefined}
+                  />
+                </div>
+              </div>
+            );
+          })}
         </div>
         <div className="gallery-nav">
           <button className="gallery-nav-btn" onClick={prev} aria-label="Prev"><ChevronLeft size={28} /></button>
           <div className="gallery-dots">
-            {all.map((_, i) => (
+            {entries.map((_, i) => (
               <button key={i} className={`gallery-dot ${i === active ? 'gallery-dot--active' : ''}`} onClick={() => setActive(i)} aria-label={`Go to ${i + 1}`} />
             ))}
           </div>
@@ -264,9 +360,18 @@ export default function App() {
   const [isAutoPlaying, setIsAutoPlaying] = useState(true);
   // State for selected product modal
   const [selectedProduct, setSelectedProduct] = useState(null);
-  // Gallery images for the selected product
-  const [galleryImages, setGalleryImages] = useState([]);
-  const [currentImgIdx, setCurrentImgIdx] = useState(0);
+  // Hero slideshow: the first photo loads with top priority; the others are added right after
+  // it, so they never compete with it for bandwidth on a slow connection.
+  const [heroWarm, setHeroWarm] = useState(false);
+  const heroLoaded = useRef(new Set());
+  const markHeroLoaded = (idx) => {
+    heroLoaded.current.add(idx);
+    if (idx === 0) setHeroWarm(true);
+  };
+  useEffect(() => {
+    const t = setTimeout(() => setHeroWarm(true), 2500); // safety net if the first photo is very slow
+    return () => clearTimeout(t);
+  }, []);
 
   // Handler for clicking collection items
   const handleItemClick = (item) => {
@@ -277,40 +382,25 @@ export default function App() {
     setSelectedProduct(item);
   };
 
-  // Load all gallery images eagerly. This MUST use a static string literal.
-  const allGalleryImages = import.meta.glob('/public/assets/gallery-*/*.{jpg,jpeg,png}', { eager: true });
-
-  // Load gallery images when a product is selected
+  // Once the main photos are in, quietly fetch the (tiny) gallery list so galleries open instantly
   useEffect(() => {
-    if (!selectedProduct) {
-      setGalleryImages([]);
-      setCurrentImgIdx(0);
-      return;
+    if (!heroWarm) return;
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(() => loadGallery(), { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
     }
+    const t = setTimeout(() => loadGallery(), 2000);
+    return () => clearTimeout(t);
+  }, [heroWarm]);
 
-    // Filter the pre-loaded glob object for the currently selected product
-    const prefix = `/public/assets/gallery-${selectedProduct.id}/`;
-    const images = Object.keys(allGalleryImages)
-      .filter(key => key.startsWith(prefix))
-      // Use the resolved default export from Vite's glob import, which contains the correct hashed production URL
-      .map(key => allGalleryImages[key].default || allGalleryImages[key]);
-
-    setGalleryImages(images);
-    setCurrentImgIdx(0);
-  }, [selectedProduct]);
-
-  // Navigation handlers for carousel
-  const prevImage = () => {
-    setCurrentImgIdx((idx) => (idx - 1 + galleryImages.length) % galleryImages.length);
-  };
-  const nextImage = () => {
-    setCurrentImgIdx((idx) => (idx + 1) % galleryImages.length);
-  };
-  // Auto slide effect (changes photo automatically one by one)
+  // Auto slide effect: only moves on when the next photo has finished downloading
   useEffect(() => {
     if (!isAutoPlaying) return;
     const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+      setCurrentSlide((prev) => {
+        const nextIdx = (prev + 1) % HERO_SLIDES.length;
+        return heroLoaded.current.has(nextIdx) ? nextIdx : prev;
+      });
     }, 3800);
     return () => clearInterval(timer);
   }, [isAutoPlaying]);
@@ -338,7 +428,7 @@ export default function App() {
 
         <div className="header-logo">
           <a href="#top" title="Pathuma Engineering Work Logo">
-            <img src={`${BASE}assets/logo-pew.png`} alt="Pathuma Engineering Work PEW Logo" />
+            <OptImage entry={manifest.logo} sizes={SIZES_LOGO_HEADER} alt="Pathuma Engineering Work PEW Logo" eager />
           </a>
         </div>
 
@@ -372,12 +462,16 @@ export default function App() {
               onMouseEnter={() => setIsAutoPlaying(false)}
               onMouseLeave={() => setIsAutoPlaying(true)}
             >
-              {HERO_SLIDES.map((slide, idx) => (
-                <img
+              {HERO_SLIDES.map((slide, idx) => (idx === 0 || heroWarm) && (
+                <OptImage
                   key={slide.id}
-                  src={slide.image}
+                  entry={slide.img}
+                  sizes={SIZES_HERO}
                   alt={slide.title}
                   className={`hero-center-img ${idx === currentSlide ? 'active' : ''}`}
+                  eager
+                  priority={idx === 0 ? 'high' : 'low'}
+                  onLoad={() => markHeroLoaded(idx)}
                 />
               ))}
             </div>
@@ -387,9 +481,12 @@ export default function App() {
                 {HERO_SLIDES[currentSlide].id}/5
               </span>
               <div className="hero-thumb-box">
-                <img
-                  src={HERO_SLIDES[(currentSlide + 1) % HERO_SLIDES.length].image}
+                <OptImage
+                  entry={HERO_SLIDES[(currentSlide + 1) % HERO_SLIDES.length].img}
+                  sizes={SIZES_HERO_THUMB}
                   alt="Next Service Preview"
+                  eager
+                  priority="low"
                 />
               </div>
             </div>
@@ -438,7 +535,7 @@ export default function App() {
                 </div>
 
                 <div className="card-image-container">
-                  <img src={item.image} alt={item.code} />
+                  <OptImage entry={item.img} sizes={SIZES_CARD} alt={item.code} />
                   <div className="card-overlay-gradient"></div>
                 </div>
 
@@ -549,7 +646,7 @@ export default function App() {
           {/* Right: Founder Photo & Info */}
           <div className="founder-photo-block">
             <div className="founder-photo-wrap">
-              <img src={`${BASE}assets/founder-photo.png`} alt="Chamara Iresh Ranamuka — Founder of Pathuma Engineering Work" className="founder-photo-img" />
+              <OptImage entry={manifest.founder} sizes={SIZES_FOUNDER} alt="Chamara Iresh Ranamuka — Founder of Pathuma Engineering Work" className="founder-photo-img" />
               <div className="founder-photo-overlay"></div>
             </div>
 
@@ -594,14 +691,14 @@ export default function App() {
 
           {/* Right: Logo */}
           <div className="footer-brand-col">
-            <img src={`${BASE}assets/logo-pew.png`} alt="Pathuma Engineering Work Logo" className="footer-logo-img" />
+            <OptImage entry={manifest.logo} sizes={SIZES_LOGO_FOOTER} alt="Pathuma Engineering Work Logo" className="footer-logo-img" />
           </div>
 
         </div>
       </footer>
 
       {/* DETAIL MODAL POPUP FOR COLLECTION PRODUCTS */}
-      {selectedProduct && <GalleryModal item={selectedProduct} images={galleryImages} onClose={() => setSelectedProduct(null)} />}
+      {selectedProduct && <GalleryModal item={selectedProduct} onClose={() => setSelectedProduct(null)} />}
     </div>
   );
 }

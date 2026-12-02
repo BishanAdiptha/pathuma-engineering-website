@@ -51,6 +51,11 @@ body {
   background: #555;
 }
 
+/* Photos are wrapped in <picture> for AVIF/WebP: the wrapper must not affect layout */
+picture {
+  display: contents;
+}
+
 /* Typography Utility */
 .font-display {
   font-family: var(--font-display);
@@ -95,8 +100,7 @@ button {
   align-items: center;
   gap: clamp(0.4rem, 2vw, 8rem);
   padding: clamp(0.5rem, 1vw, 0.9rem) clamp(0.3rem, 1vw, 2rem);
-  background-color: rgba(7, 7, 7, 0.92);
-  backdrop-filter: blur(16px);
+  background-color: rgba(7, 7, 7, 0.96);
   border-bottom: none;
   width: 100%;
   overflow: hidden;
@@ -1115,8 +1119,7 @@ button {
 .gallery-backdrop {
   position: fixed;
   inset: 0;
-  background-color: rgba(5, 5, 5, 0.95);
-  backdrop-filter: blur(10px);
+  background-color: rgba(5, 5, 5, 0.96);
   z-index: 1000;
   display: flex;
   align-items: center;
@@ -1237,3 +1240,15 @@ button {
   }
 }
 
+/* Respect visitors who ask their device for less motion (also lighter on weak phones) */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

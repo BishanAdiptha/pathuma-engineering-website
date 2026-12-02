@@ -9,7 +9,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "predeploy": "npm run build",
-    "deploy": "gh-pages -d dist"
+    "deploy": "gh-pages -d dist",
+    "optimize:images": "node tools/optimize-images.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.33.0",
